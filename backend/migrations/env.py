@@ -30,7 +30,9 @@ target_metadata = Base.metadata
 settings = get_settings()
 raw_database_url = str(settings.database_url)
 database_url = async_database_url(raw_database_url)
-config.set_main_option("sqlalchemy.url", database_url)
+# configparser treats % as interpolation, so a percent-encoded password
+# (e.g. %40 for @) raises unless it is doubled; get_section() undoes it.
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 
 def _configure(connection: Connection) -> None:
