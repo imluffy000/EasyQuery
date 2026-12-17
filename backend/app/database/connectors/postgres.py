@@ -13,6 +13,7 @@ Defence in depth for every user query:
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import ssl
@@ -376,7 +377,9 @@ class PostgresConnector(DatabaseConnector):
                 tx = conn.transaction(readonly=self.config.read_only)
                 await tx.start()
                 try:
-                    records = await conn.fetch(sql, timeout=timeout)
+                    async with asyncio.timeout(timeout):
+                        cursor = await conn.cursor(sql)
+                        rows, columns, truncated = await _read_window(cursor, limit)
                 finally:
                     await tx.rollback()
         except TimeoutError as exc:
@@ -395,17 +398,9 @@ class PostgresConnector(DatabaseConnector):
             raise ConnectorError(str(exc), code="DATABASE_ERROR") from exc
 
         duration_ms = int((time.perf_counter() - started) * 1000)
-        # The guard has already appended LIMIT `limit`, so the driver never
-        # returns more than that. Hitting the limit exactly means rows were
-        # very likely cut off -- report it as "may be incomplete" rather than
-        # claiming a complete result.
-        truncated = len(records) >= limit
-        rows = [dict(r) for r in records[:limit]]
-        columns = list(records[0].keys()) if records else []
-
         return QueryResult(
             columns=columns,
-            rows=_normalise_rows(rows),
+            rows=rows,
             row_count=len(rows),
             duration_ms=duration_ms,
             truncated=truncated,
@@ -521,3 +516,26 @@ def compute_schema_hash(snapshot: SchemaSnapshot) -> str:
         cols = ",".join(f"{c.name}:{c.data_type}:{int(c.nullable)}" for c in table.columns)
         parts.append(f"{table.qualified_name}|{table.kind}|{cols}")
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
+
+
+async def _read_window(
+    cursor: Any, limit: int, byte_limit: int = 4 * 1024 * 1024
+) -> tuple[list[dict[str, Any]], list[str], bool]:
+    """Bound normalized JSON rows independently of the SQL LIMIT."""
+    rows: list[dict[str, Any]] = []
+    columns: list[str] = []
+    size = 2
+    while True:
+        batch = await cursor.fetch(min(64, limit + 1 - len(rows)))
+        if not batch:
+            return rows, columns, False
+        if not columns:
+            columns = list(batch[0].keys())
+        for record in batch:
+            if len(rows) == limit:
+                return rows, columns, True
+            row = _normalise_rows([dict(record)])[0]
+            size += len(json.dumps(row).encode()) + (2 if rows else 0)
+            if size > byte_limit:
+                return rows, columns, True
+            rows.append(row)

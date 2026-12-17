@@ -222,15 +222,15 @@ export function ConfirmationPrompt({
           <AlertTriangle className="h-4 w-4 text-warn" aria-hidden />
         </PopIn>
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-fg">This query may scan a large amount of data.</p>
+          <p className="text-sm text-fg">{cost.estimate_available === false ? 'The database could not estimate this query. Confirm before running.' : 'This query may scan a large amount of data.'}</p>
           <dl className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-2xs text-muted">
             <div className="flex gap-1">
               <dt>estimated rows:</dt>
-              <dd className="text-fg">{formatNumber(cost.estimated_rows)}</dd>
+              <dd className="text-fg">{cost.estimate_available === false ? 'Unknown' : formatNumber(cost.estimated_rows)}</dd>
             </div>
             <div className="flex gap-1">
               <dt>plan cost:</dt>
-              <dd className="text-fg">{cost.total_cost.toFixed(0)}</dd>
+              <dd className="text-fg">{cost.estimate_available === false ? 'Unknown' : cost.total_cost.toFixed(0)}</dd>
             </div>
             {cost.scanned_relations.length > 0 && (
               <div className="flex gap-1">

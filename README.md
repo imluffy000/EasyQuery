@@ -244,14 +244,11 @@ Every task runs in Docker, so the toolchain is identical everywhere.
 
 ### Tests
 
-| Suite         | Count | What it covers |
-| ------------- | ----- | -------------- |
-| SQL guard     | 39    | Adversarial: stacked statements, dangerous functions, catalogs, LIMIT rewriting |
-| Pipeline      | 16    | Real graph and guard: routing, bounded correction loop, cost gate, chart choice |
-| Security      | 49    | Encryption, key rotation, bcrypt truncation, JWT confusion, RBAC, PII, injection |
-| Integration   | 11    | Real PostgreSQL: introspection, type coercion, timeouts, both write-blocking layers |
+Run the backend suite with `pytest tests -q` after starting and seeding the development services. Run `npm ci && npm test && npm run build` in `frontend`. Tests cover SQL validation, clarification, cost confirmation, bounded cursor reads, execution against PostgreSQL, and frontend behavior.
 
-115 tests. Integration tests need `make dev` first.
+### Query limits
+
+A failed plan estimate pauses the chat workflow for explicit approval by an authorized user. The client displays unknown estimates. The PostgreSQL connector reads up to 64 records per fetch within a single timeout, independently of parameterized or calculated SQL limits. It stops at the configured count plus one probe row or a 4 MiB normalized JSON row budget. An exact fit counts as complete. The byte budget excludes response metadata and does not bound the size of a single incoming database record.
 
 ### Agent evaluation
 
@@ -313,9 +310,7 @@ Stated plainly rather than left to be discovered:
 - **Conversation memory is a rolling summary plus recent turns.** Follow-ups
   like "only Hyderabad" work; very long conversations will lose earlier
   context.
-- **The cost gate depends on `EXPLAIN`.** If `EXPLAIN` fails the query still
-  runs, bounded by the statement timeout and row cap rather than by a plan
-  estimate.
+- **Planner estimates are approximate.** A user authorized to approve an unestimated query can still incur a large scan. Use a separate read-only database role and statement timeout.
 - **Rate limiting is a fixed window**, so it permits a burst at a window
   boundary. A sliding window would be stricter.
 - **One deployment target, no Kubernetes.** `render.yaml` deploys the API and
@@ -339,3 +334,12 @@ transaction pooler's incompatibility with prepared statements -- in
 ## License
 
 MIT
+
+## Free deployment checklist
+
+1. Use a [Supabase Free](https://supabase.com/pricing) project for the application database. Enable vector and follow [the connection instructions](docs/DEPLOYMENT.md) for the TLS transaction pooler. Store the URL in `DATABASE_URL`. Keep the demo analytics database separate. Use another free PostgreSQL project with synthetic tables and a login granted only schema usage and SELECT on those tables. Never enter the control-plane credentials in the chat UI.
+2. Create one [Upstash Redis Free](https://upstash.com/pricing/redis) database. Copy its TLS TCP endpoint to `REDIS_URL`. The listed free limits are 256 MB and 500,000 commands per month. Monitor command usage and Supabase's 500 MB database allowance.
+3. Connect the reviewed branch as a [Render Blueprint](https://render.com/docs/free) using `render.yaml`. Confirm one Free Docker API worker and a static site. Keep `RUN_MIGRATIONS=true`. Back up the generated encryption key and JWT secret securely. Start with `LLM_PROVIDER=echo`, `LLM_MODEL=echo` and an empty API key. If the dashboard requires a value for this unused field, use a dummy string. Echo tests the workflow with placeholder SQL.
+4. Use the static site's exact HTTPS origin for both `FRONTEND_URL` and `CORS_ORIGINS`. Set the site's `VITE_API_URL` to the API origin plus `/api/v1` and rebuild. Follow the two-pass setup in the deployment guide. Check migration logs, `/api/v1/health`, and `/api/v1/ready`. Register a disposable user, connect the synthetic database, and verify the row cap and confirmation dialog.
+5. For optional live inference use `LLM_PROVIDER=openrouter`, a currently listed compatible `:free` model and a separate zero-credit key with paid routing disabled. Verify structured responses on synthetic data. Check [provider limits](https://openrouter.ai/docs/api/reference/limits) before demos and revert to echo on quota errors.
+6. Render provides 750 shared Free instance hours per workspace per month. Budget them across this API and CodeArmor, let idle services sleep and suspend one during extended use of the other. Disable paid upgrades and avoid uptime pings. Check quotas before each demo. Export the database before migrations. Roll back both builds together and restore a compatible backup if the schema changed.

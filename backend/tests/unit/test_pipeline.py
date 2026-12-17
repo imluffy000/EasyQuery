@@ -148,7 +148,7 @@ async def test_pipeline_reaches_answer() -> None:
 
 
 def test_clarification_is_part_of_effective_intent() -> None:
-    state = make_state(question="Show the top customers.", clarification_answer="Highest revenue.")
+    state = make_state(user_question="Show the top customers.", clarification_answer="Highest revenue.")
     assert _effective_question(state) == (
         "Original question: Show the top customers.\n\nClarification answer: Highest revenue."
     )
@@ -309,3 +309,34 @@ def test_summarise_handles_empty_result() -> None:
 )
 def test_visualization_selection(summary: ResultSummary, expected: str) -> None:
     assert choose_visualization(summary).type == expected
+
+
+async def test_missing_estimate_requires_confirmation() -> None:
+    class BrokenPlan(StubConnector):
+        async def explain(self, sql: str) -> ExplainResult:
+            raise ConnectorError("unavailable")
+
+    connector = BrokenPlan()
+    result = await build_graph(make_deps(connector=connector)).ainvoke(make_state())
+    assert result["awaiting_confirmation"] and not connector.executed
+    assert not result["cost_assessment"].estimate_available
+
+
+async def test_bounded_cursor() -> None:
+    from app.database.connectors.postgres import _read_window
+
+    class Cursor:
+        def __init__(self, count: int):
+            self.remaining = count
+
+        async def fetch(self, n: int) -> list[dict[str, int]]:
+            assert 0 < n <= 64
+            take = min(n, self.remaining)
+            self.remaining -= take
+            return [{"a": 1}] * take
+
+    assert not (await _read_window(Cursor(65), 65))[2]
+    cursor = Cursor(10000)
+    rows, _, truncated = await _read_window(cursor, 65)
+    assert len(rows) == 65 and truncated and cursor.remaining == 9934
+    assert (await _read_window(Cursor(2), 65, 12))[2]

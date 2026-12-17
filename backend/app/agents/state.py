@@ -139,6 +139,7 @@ class ResultSummary(BaseModel):
 
 
 class CostAssessment(BaseModel):
+    estimate_available: bool = True
     total_cost: float = 0.0
     estimated_rows: int = 0
     is_expensive: bool = False

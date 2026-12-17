@@ -275,8 +275,8 @@ export function QueryDetailsDrawer({
           <section>
             <h3 className="mb-1.5 text-2xs uppercase tracking-wide text-subtle">Query plan</h3>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-              <Detail label="Estimated cost" value={cost.total_cost.toFixed(2)} />
-              <Detail label="Estimated rows" value={formatNumber(cost.estimated_rows)} />
+              <Detail label="Estimated cost" value={cost.estimate_available === false ? 'Unknown' : cost.total_cost.toFixed(2)} />
+              <Detail label="Estimated rows" value={cost.estimate_available === false ? 'Unknown' : formatNumber(cost.estimated_rows)} />
               <Detail label="Sequential scan" value={cost.has_sequential_scan ? 'Yes' : 'No'} />
               <Detail label="Relations" value={cost.scanned_relations.join(', ') || '—'} />
             </dl>

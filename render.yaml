@@ -48,7 +48,7 @@ services:
       # 512MB on starter. Each uvicorn worker loads the LangGraph pipeline, so
       # more than two is how you get OOM-killed 502s with an empty log.
       - key: WEB_CONCURRENCY
-        value: "2"
+        value: "1"
       - key: RUN_MIGRATIONS
         value: "true"
 
@@ -100,9 +100,7 @@ services:
     name: easyquery-web
     runtime: static
     rootDir: frontend
-    # `npm ci` needs a lockfile and this repo does not commit one yet; the
-    # fallback keeps the build working either way.
-    buildCommand: (npm ci || npm install) && npm run build
+    buildCommand: npm ci && npm run build
     staticPublishPath: dist
     autoDeploy: true
     buildFilter:

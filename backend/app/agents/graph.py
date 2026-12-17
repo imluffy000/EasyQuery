@@ -281,29 +281,28 @@ def build_graph(deps: PipelineDeps) -> Any:
         try:
             explain = await deps.connector.explain(sql)
         except ConnectorError as exc:
-            # A failed EXPLAIN is not fatal -- statement_timeout and the row
-            # cap still bound the damage -- but it is worth recording.
-            log.info("explain_failed", code=exc.code)
-            return {
-                "cost_assessment": CostAssessment(
-                    warnings=["Query plan could not be estimated before execution."]
-                ),
-                "step_count": state.get("step_count", 0) + 1,
-            }
+            log.info("explain_failed", error_code=exc.code)
+            assessment = CostAssessment(
+                estimate_available=False,
+                warnings=["Query plan could not be estimated before execution."],
+            )
+        else:
+            assessment = CostAssessment(
+                total_cost=explain.total_cost,
+                estimated_rows=explain.estimated_rows,
+                is_expensive=explain.total_cost >= deps.cost_threshold,
+                has_sequential_scan=explain.has_sequential_scan,
+                warnings=explain.warnings,
+                scanned_relations=explain.scanned_relations,
+            )
 
-        assessment = CostAssessment(
-            total_cost=explain.total_cost,
-            estimated_rows=explain.estimated_rows,
-            is_expensive=explain.total_cost >= deps.cost_threshold,
-            has_sequential_scan=explain.has_sequential_scan,
-            warnings=explain.warnings,
-            scanned_relations=explain.scanned_relations,
-        )
-
-        if assessment.is_expensive and not state.get("user_approved_expensive"):
+        if (assessment.is_expensive or not assessment.estimate_available) and not state.get(
+            "user_approved_expensive"
+        ):
             await deps.emit(
                 StreamEvent.CONFIRMATION_REQUIRED,
                 {
+                    "estimate_available": assessment.estimate_available,
                     "estimated_cost": assessment.total_cost,
                     "estimated_rows": assessment.estimated_rows,
                     "relations": assessment.scanned_relations,

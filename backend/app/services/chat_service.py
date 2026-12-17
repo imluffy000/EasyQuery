@@ -94,7 +94,7 @@ class ChatService:
             connector=connector,
             guard=build_guard(
                 allowed_schemas=list(connection.allowed_schemas),
-                max_rows=max_rows,
+                max_rows=max_rows + 1,  # Probe one extra row for the connector's truncation flag.
                 max_joins=self.settings.query.max_joins,
                 dialect=connector.dialect,
                 read_only=connection.read_only,
@@ -239,9 +239,7 @@ class ChatService:
         self.session.add(Message(conversation_id=conversation.id, role="user", content=question))
         await self.session.flush()
 
-    async def _answer_pending_clarification(
-        self, conversation: Conversation, answer: str
-    ) -> None:
+    async def _answer_pending_clarification(self, conversation: Conversation, answer: str) -> None:
         clarification = (
             await self.session.execute(
                 select(Clarification)
@@ -286,7 +284,10 @@ class ChatService:
         elif state.get("awaiting_confirmation"):
             cost = state.get("cost_assessment")
             content = "This query may scan a large amount of data."
+            if cost and not cost.estimate_available:
+                content = "The database could not estimate this query. Confirm before running."
             payload["confirmation"] = {
+                "estimate_available": bool(cost and cost.estimate_available),
                 "estimated_rows": cost.estimated_rows if cost else 0,
                 "estimated_cost": cost.total_cost if cost else 0.0,
                 "relations": cost.scanned_relations if cost else [],

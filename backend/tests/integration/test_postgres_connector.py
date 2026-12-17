@@ -168,3 +168,10 @@ async def test_guard_and_connector_together(connector: PostgresConnector) -> Non
     blocked = guard.validate("DELETE FROM public.orders")
     assert not blocked.ok
     assert blocked.safe_sql is None
+
+
+async def test_exact_and_computed_limit(connector: PostgresConnector) -> None:
+    exact = await connector.execute("SELECT id FROM orders LIMIT 10", max_rows=10)
+    assert exact.row_count == 10 and not exact.truncated
+    more = await connector.execute("SELECT id FROM orders LIMIT (5 + 6)", max_rows=10)
+    assert more.row_count == 10 and more.truncated

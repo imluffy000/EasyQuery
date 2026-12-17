@@ -173,6 +173,7 @@ export interface Visualization {
 }
 
 export interface CostAssessment {
+  estimate_available?: boolean
   total_cost: number
   estimated_rows: number
   is_expensive: boolean
@@ -301,7 +302,7 @@ export interface Message {
   content: string
   payload: {
     clarification?: Clarification
-    confirmation?: { estimated_rows: number; estimated_cost: number; relations: string[] }
+    confirmation?: { estimate_available?: boolean; estimated_rows: number; estimated_cost: number; relations: string[] }
     visualization?: Visualization
   }
   query_id: string | null
