@@ -6,10 +6,13 @@ The Python service stays separate. Only the Pages demo build is in scope.
 | Check | Result |
 | --- | --- |
 | First Pages preview | 259c321, 3f10e031-5ac5-4ce2-9013-3579297ec720, health 200, chat disabled 503 |
-| D1 migration 0001 and analytics schema v1 | Staging D1 applied, PostgreSQL pending |
-| Public access | Gallery only by default |
-| Preview smoke test and rollback | Pending |
-| Daily usage, CPU and ten representative workflows | Unmeasured |
+| Production | [EasyQuery gallery](https://easyquery-synthetic.pages.dev), 2026-12-19 UTC, 62911de0630a8139a0f77e2de51ebb073f14a3b1, 35174037-6564-42a9-962e-827e799b5498 |
+| D1 migration 0001 | Staging only. Export restored in memory with integrity check OK. |
+| Supabase schema v1 | Dedicated easyquery-synthetic project, Data API disabled, RLS enabled. 18,000 orders, 13,982 completed, INR 111,533,485 completed revenue. Reader SELECT true, writes false. No password provisioned for reader. |
+| Public access | Precomputed gallery only. No live data, OAuth or AI bindings. Health returned gallery, POST chat returned 503. Verified examples, SQL disclosure and refresh in a fresh browser tab. |
+| Staging rehearsal | Deep link refresh passed. Re-uploaded prior identical gallery 29ba190 as 37722831, restored 62911de as 85d5acb7. Both health checks returned gallery. |
+| Daily usage | D1 staging import reported 13 reads, 26 writes. No live model or Hyperdrive requests. Account-wide daily totals and CPU not measured. Ten live workflow measurements deferred while live queries are disabled. |
+| CI | [GitHub run 50510410542](https://github.com/imluffy000/EasyQuery/actions/runs/50510410542). 35 frontend and Worker tests passed. |
 
 ## Release
 

@@ -16,5 +16,7 @@ FROM generate_series(1,18000) g;
 CREATE INDEX orders_status ON easyquery_demo.orders(status,id);
 GRANT USAGE ON SCHEMA easyquery_demo TO easyquery_reader;
 GRANT SELECT ON easyquery_demo.orders TO easyquery_reader;
+ALTER TABLE easyquery_demo.orders ENABLE ROW LEVEL SECURITY;
+CREATE POLICY demo_read ON easyquery_demo.orders FOR SELECT TO easyquery_reader USING (true);
 ANALYZE easyquery_demo.orders;
 COMMIT;
