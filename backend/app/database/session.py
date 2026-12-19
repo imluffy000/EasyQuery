@@ -11,13 +11,13 @@ from collections.abc import AsyncGenerator
 from typing import Any
 
 from sqlalchemy import NullPool
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.engine import make_url
 
 from app.config.settings import Settings
 

@@ -5,8 +5,8 @@ The Python service stays separate. Only the Pages demo build is in scope.
 
 | Check | Result |
 | --- | --- |
-| Pages deployment ID and public URL | Pending Cloudflare sign-in |
-| D1 migration 0001 and analytics schema v1 | Prepared, unapplied |
+| First Pages preview | 259c321, 3f10e031-5ac5-4ce2-9013-3579297ec720, health 200, chat disabled 503 |
+| D1 migration 0001 and analytics schema v1 | Staging D1 applied, PostgreSQL pending |
 | Public access | Gallery only by default |
 | Preview smoke test and rollback | Pending |
 | Daily usage, CPU and ten representative workflows | Unmeasured |

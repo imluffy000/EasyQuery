@@ -148,7 +148,9 @@ async def test_pipeline_reaches_answer() -> None:
 
 
 def test_clarification_is_part_of_effective_intent() -> None:
-    state = make_state(user_question="Show the top customers.", clarification_answer="Highest revenue.")
+    state = make_state(
+        user_question="Show the top customers.", clarification_answer="Highest revenue."
+    )
     assert _effective_question(state) == (
         "Original question: Show the top customers.\n\nClarification answer: Highest revenue."
     )

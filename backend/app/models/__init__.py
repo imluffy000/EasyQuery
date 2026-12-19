@@ -18,9 +18,9 @@ from app.models.database_connection import (
     GlossaryTerm,
 )
 from app.models.tenancy import (
+    OAuthIdentity,
     Organization,
     OrganizationMember,
-    OAuthIdentity,
     User,
     Workspace,
     WorkspaceMember,

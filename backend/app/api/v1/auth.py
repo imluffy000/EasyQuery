@@ -14,9 +14,9 @@ from sqlalchemy import select
 
 from app.api.deps import CurrentUser, SessionDep, SettingsDep
 from app.models.tenancy import (
+    OAuthIdentity,
     Organization,
     OrganizationMember,
-    OAuthIdentity,
     User,
     Workspace,
     WorkspaceMember,
@@ -116,12 +116,21 @@ def _apply_bootstrap_admin(settings: SettingsDep, user: User) -> None:
 
 def _oauth_config(settings: SettingsDep, provider: str) -> tuple[str, str, str]:
     if provider not in _OAUTH:
-        raise HTTPException(status_code=404, detail={"code": "OAUTH_PROVIDER_NOT_FOUND", "message": "Provider not found."})
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "OAUTH_PROVIDER_NOT_FOUND", "message": "Provider not found."},
+        )
     client_id = getattr(settings, f"{provider}_client_id")
     secret = getattr(settings, f"{provider}_client_secret")
     callback = getattr(settings, f"{provider}_callback_url")
     if not client_id or not secret or not callback:
-        raise HTTPException(status_code=503, detail={"code": "OAUTH_NOT_CONFIGURED", "message": f"{provider.title()} sign-in is not configured."})
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "OAUTH_NOT_CONFIGURED",
+                "message": f"{provider.title()} sign-in is not configured.",
+            },
+        )
     return client_id, secret, callback
 
 
@@ -171,12 +180,22 @@ async def oauth_start(provider: str, settings: SettingsDep) -> RedirectResponse:
         **_AUTHORIZE_PARAMS.get(provider, {}),
     }
     response = RedirectResponse(f"{_OAUTH[provider]['authorize']}?{urlencode(query)}")
-    response.set_cookie(f"oauth_state_{provider}", state, max_age=600, httponly=True, secure=settings.is_production, samesite="lax", path=f"{settings.api_v1_prefix}/auth/oauth/{provider}")
+    response.set_cookie(
+        f"oauth_state_{provider}",
+        state,
+        max_age=600,
+        httponly=True,
+        secure=settings.is_production,
+        samesite="lax",
+        path=f"{settings.api_v1_prefix}/auth/oauth/{provider}",
+    )
     return response
 
 
 @router.get("/oauth/{provider}/callback")
-async def oauth_callback(provider: str, request: Request, settings: SettingsDep, session: SessionDep) -> RedirectResponse:
+async def oauth_callback(
+    provider: str, request: Request, settings: SettingsDep, session: SessionDep
+) -> RedirectResponse:
     try:
         client_id, client_secret, callback = _oauth_config(settings, provider)
     except HTTPException:
@@ -204,7 +223,17 @@ async def oauth_callback(provider: str, request: Request, settings: SettingsDep,
         return _oauth_error(settings, provider, "missing_code")
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            token_response = await client.post(_OAUTH[provider]["token"], data={"client_id": client_id, "client_secret": client_secret, "code": code, "redirect_uri": callback, "grant_type": "authorization_code"}, headers={"Accept": "application/json"})
+            token_response = await client.post(
+                _OAUTH[provider]["token"],
+                data={
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "code": code,
+                    "redirect_uri": callback,
+                    "grant_type": "authorization_code",
+                },
+                headers={"Accept": "application/json"},
+            )
             token_response.raise_for_status()
             access_token = token_response.json().get("access_token")
             if not access_token:
@@ -214,36 +243,69 @@ async def oauth_callback(provider: str, request: Request, settings: SettingsDep,
             profile_response.raise_for_status()
             profile = profile_response.json()
             if provider == "google":
-                subject, email, name = str(profile["sub"]), str(profile["email"]).lower(), str(profile.get("name", ""))
+                subject, email, name = (
+                    str(profile["sub"]),
+                    str(profile["email"]).lower(),
+                    str(profile.get("name", "")),
+                )
                 if not profile.get("email_verified"):
                     raise ValueError("email is not verified")
             else:
                 emails = await client.get(_OAUTH[provider]["emails"], headers=headers)
                 emails.raise_for_status()
-                primary = next((item for item in emails.json() if item.get("primary") and item.get("verified")), None)
+                primary = next(
+                    (
+                        item
+                        for item in emails.json()
+                        if item.get("primary") and item.get("verified")
+                    ),
+                    None,
+                )
                 if not primary:
                     raise ValueError("no verified primary email")
-                subject, email, name = str(profile["id"]), str(primary["email"]).lower(), str(profile.get("name") or profile.get("login") or "")
+                subject, email, name = (
+                    str(profile["id"]),
+                    str(primary["email"]).lower(),
+                    str(profile.get("name") or profile.get("login") or ""),
+                )
     except (httpx.HTTPError, KeyError, TypeError, ValueError):
         return _oauth_error(settings, provider, "provider_error")
 
-    identity = (await session.execute(select(OAuthIdentity).where(OAuthIdentity.provider == provider, OAuthIdentity.provider_subject == subject))).scalar_one_or_none()
+    identity = (
+        await session.execute(
+            select(OAuthIdentity).where(
+                OAuthIdentity.provider == provider, OAuthIdentity.provider_subject == subject
+            )
+        )
+    ).scalar_one_or_none()
     if identity is not None:
         user = (await session.execute(select(User).where(User.id == identity.user_id))).scalar_one()
     else:
         user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
         if user is None:
-            user = User(email=email, full_name=name, hashed_password=hash_password(secrets.token_urlsafe(48)))
+            user = User(
+                email=email,
+                full_name=name,
+                hashed_password=hash_password(secrets.token_urlsafe(48)),
+            )
             session.add(user)
             await session.flush()
-            organization = Organization(name="My Organization", slug=f"workspace-{uuid.uuid4().hex[:6]}")
+            organization = Organization(
+                name="My Organization", slug=f"workspace-{uuid.uuid4().hex[:6]}"
+            )
             session.add(organization)
             await session.flush()
-            session.add(OrganizationMember(organization_id=organization.id, user_id=user.id, role=Role.OWNER.value))
+            session.add(
+                OrganizationMember(
+                    organization_id=organization.id, user_id=user.id, role=Role.OWNER.value
+                )
+            )
             workspace = Workspace(organization_id=organization.id, name="Default", slug="default")
             session.add(workspace)
             await session.flush()
-            session.add(WorkspaceMember(workspace_id=workspace.id, user_id=user.id, role=Role.OWNER.value))
+            session.add(
+                WorkspaceMember(workspace_id=workspace.id, user_id=user.id, role=Role.OWNER.value)
+            )
         session.add(OAuthIdentity(user_id=user.id, provider=provider, provider_subject=subject))
     if not user.is_active:
         return _oauth_error(settings, provider, "account_disabled")

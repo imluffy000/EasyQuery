@@ -184,7 +184,10 @@ def build_graph(deps: PipelineDeps) -> Any:
         try:
             plan, usage = await deps.llm.structured_generate(
                 system=PLANNER_SYSTEM,
-                prompt=f"{context}\n\nQuestion:\n{wrap_untrusted(_effective_question(state), kind=TrustLevel.USER)}",
+                prompt=(
+                    f"{context}\n\nQuestion:\n"
+                    f"{wrap_untrusted(_effective_question(state), kind=TrustLevel.USER)}"
+                ),
                 schema=QueryPlan,
             )
         except LLMError as exc:

@@ -41,9 +41,7 @@ def envelope(response: object) -> dict[str, object]:
         ("GET", "/api/v1/auth/me", 401, "UNAUTHENTICATED"),
     ],
 )
-def test_error_envelope(
-    client: TestClient, method: str, path: str, status: int, code: str
-) -> None:
+def test_error_envelope(client: TestClient, method: str, path: str, status: int, code: str) -> None:
     response = client.request(method, path)
     assert response.status_code == status
     error = envelope(response)
@@ -68,5 +66,5 @@ def test_unknown_route_does_not_use_fastapis_detail_shape(client: TestClient) ->
 @pytest.mark.parametrize("path", ["/api/v1/does-not-exist", "/api/v1/auth/me"])
 def test_errors_leak_no_internals(client: TestClient, path: str) -> None:
     body = client.get(path).text.lower()
-    for leak in ("traceback", "file \"", "site-packages", "sqlalchemy", "asyncpg"):
+    for leak in ("traceback", 'file "', "site-packages", "sqlalchemy", "asyncpg"):
         assert leak not in body, f"{leak!r} surfaced to the client"
