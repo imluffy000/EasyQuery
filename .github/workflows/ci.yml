@@ -124,7 +124,7 @@ jobs:
       - name: Type-check and build
         working-directory: frontend
         env:
-          VITE_EASYQUERY_DEMO: '1'
+          VITE_CLOUDFLARE: '1'
           VITE_API_URL: /api/v1
         run: npm run build
 

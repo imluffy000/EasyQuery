@@ -1,18 +1,39 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "easyquery-synthetic",
+  "name": "easyquery",
   "pages_build_output_dir": "./dist",
   "compatibility_date": "2026-06-01",
-  "compatibility_flags": ["nodejs_compat"],
-  "vars": { "DEMO_ENABLED": "0", "DAILY_AI_LIMIT": "0" },
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "vars": {
+    "DAILY_AI_LIMIT": "90"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "easyquery-app",
+      "database_id": "1a212949-8525-437a-b37a-94d5dcf93ad9"
+    }
+  ],
   "env": {
     "preview": {
-      "vars": { "DEMO_ENABLED": "0", "DAILY_AI_LIMIT": "0" },
-      "d1_databases": [{
-        "binding": "DB",
-        "database_name": "easyquery-demo-staging",
-        "database_id": "45929fdd-1b13-4e61-8f55-f3bf01d389f5"
-      }]
+      "ai": {
+        "binding": "AI"
+      },
+      "vars": {
+        "DAILY_AI_LIMIT": "15"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "easyquery-demo-staging",
+          "database_id": "45929fdd-1b13-4e61-8f55-f3bf01d389f5"
+        }
+      ]
     }
   }
 }

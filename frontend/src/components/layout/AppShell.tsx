@@ -213,7 +213,12 @@ function TopBar() {
   // Signing out is confirmed, then unconditional: the stored token pair is
   // cleared before navigating, so a cancelled dialog leaves the session
   // exactly as it was and a confirmed one cannot leave a usable token behind.
-  const signOut = () => {
+  const signOut = async () => {
+    if(import.meta.env.VITE_CLOUDFLARE==='1'){
+      try {await fetch('/api/v1/auth/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})}
+      finally {tokens.clear();window.location.replace('/login')}
+      return
+    }
     tokens.clear()
     setConfirmingSignOut(false)
     navigate('/login', { replace: true })

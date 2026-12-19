@@ -74,8 +74,9 @@ export function DatabaseSelector() {
   // Auto-select when there is exactly one, so a new user is not asked to pick
   // from a list of one.
   useEffect(() => {
-    if (!databaseId && databases.length > 0) setDatabase(databases[0]!.id)
-  }, [databaseId, databases, setDatabase])
+    if (!isLoading && !isError && databaseId && !selected) setDatabase(databases[0]?.id??null)
+    else if (!databaseId && databases.length > 0) setDatabase(databases[0]!.id)
+  }, [databaseId, databases, setDatabase, isLoading, isError, selected])
 
   useEffect(() => {
     if (!open) return

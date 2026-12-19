@@ -1,86 +1,82 @@
-import { describe, it, expect, vi } from 'vitest'
-import { bounded, intentOf, needsApproval, plan } from './templates'
+import { describe, expect, it } from 'vitest'
+import { bounded, plan } from './templates'
+import { config } from './query'
 import { onRequest } from '../functions/api/[[path]]'
-
-const origin = 'https://test.pages.dev'
-function call(
-  route: string,
-  settings: Record<string, unknown> = {},
-  session = true,
-  aborted = false,
-) {
-  const token = session ? { Cookie: '__Host-session=fake' } : {}
-  const request = new Request(origin + '/api/v1/' + route, {
-    method: 'POST',
-    body: JSON.stringify({ question: 'orders?' }),
-    headers: {
-      ...token,
-      Origin: origin,
-      'Content-Type': 'application/json',
-      'Content-Length': '22',
-    } as HeadersInit,
-    signal: aborted ? AbortSignal.abort() : undefined,
+const columns = ['amount', 'region'].map((column_name, i) => ({
+  schema_name: 'public',
+  table_name: 'sales',
+  column_name,
+  data_type: i ? 'text' : 'int4',
+}))
+const query = { table: 'public.sales', op: 'sum', column: 'amount', group: 'region', limit: 100 }
+const compile = (v: unknown) => plan(JSON.stringify(v), columns, 100)
+describe('Cloudflare read-only analytics', () => {
+  it('builds bounded, qualified SQL from schema metadata', () => {
+    expect(compile(query)?.sql).toContain(
+      'FROM "public"."sales" GROUP BY "region" ORDER BY value DESC NULLS LAST LIMIT 101',
+    )
+    expect(compile({ ...query, column: 'region' })).toBeNull()
   })
-  const db = {
-    prepare: (s: string) => ({
-      bind: () => ({ first: () => (s.startsWith('SELECT workspace') ? 'demo' : { attempts: 1 }) }),
-    }),
-    batch: vi.fn(),
-  }
-  const env = {
-    SITE: origin,
-    DEMO_ENABLED: '1',
-    GITHUB_CLIENT_ID: 'test',
-    GITHUB_CLIENT_SECRET: 'test',
-    DB: db,
-    HYPERDRIVE: {},
-    AI: { run: async () => ({ response: 'unknown' }) },
-    DAILY_AI_LIMIT: '10',
-    ...settings,
-  }
-  return onRequest({ request, env } as never)
-}
-const route = 'workspaces/demo/chat/stream'
-describe('guarded demo', () => {
-  it('keeps the probe outside the result', () => {
+  it('rejects unknown tables, identifiers and raw model SQL', () => {
+    for (const patch of [
+      { op: 'delete' },
+      { table: 'other.sales' },
+      { column: 'bad' },
+      { group: 'secret' },
+      { limit: 101 },
+      { sort: 'other' },
+    ])
+      expect(compile({ ...query, ...patch })).toBeNull()
+    expect(plan('SELECT 1', columns, 100)).toBeNull()
+  })
+  it('binds all filter literals', () => {
+    const p = compile({ ...query, where: { column: 'region', test: 'eq', value: "O'Brien" } })
+    expect(p?.sql).toContain('"region" = $1')
+    expect(p?.sql).not.toContain("O'Brien")
+    expect(p?.args).toEqual(["O'Brien"])
+  })
+  it('checks probe row and bytes', () => {
     const rows = Array.from({ length: 101 }, (_, id) => ({ id }))
     expect(bounded(rows.slice(0, 100), 0).truncated).toBe(false)
-    expect(bounded(rows, 0)).toMatchObject({ row_count: 100, truncated: true })
-    expect(bounded(rows, 0).rows).toHaveLength(100)
+    expect(bounded(rows, 0)).toMatchObject({ truncated: true, row_count: 100 })
     expect(() => bounded([{ v: '€'.repeat(50000) }], 0)).toThrow()
   })
-  it('only selects closed templates', () => {
-    expect(intentOf('SELECT 1')).toBeNull()
-    expect(intentOf('constructor')).toBeNull()
-    expect(plan('orders').args).toEqual(['completed'])
-    expect(plan('counts').sql).toContain('LIMIT 101')
+  it('uses public managed endpoints and read-only roles only', () => {
+    const c = {
+      host: 'ep-valid.neon.tech',
+      port: 5432,
+      username: 'report',
+      password: 'test',
+      database_name: 'app',
+      allowed_schemas: ['public'],
+      read_only: true,
+    }
+    expect(config(c).max).toBe(100)
+    for (const patch of [
+      { host: 'localhost' },
+      { host: 'example.org' },
+      { port: 123 },
+      { read_only: false },
+      { allowed_schemas: ['pg_catalog'] },
+    ])
+      expect(() => config({ ...c, ...patch })).toThrow()
   })
-  it('requires confirmation on failed or expensive estimates', () => {
-    for (const cost of [null, undefined, NaN, '0', 1001]) expect(needsApproval(cost)).toBe(true)
-    expect(needsApproval(1000)).toBe(false)
+  it('requires a valid session and matching origin', async () => {
+    const url = 'https://easyquery.pages.dev/api/v1/auth/me'
+    const call = (request: Request) => onRequest({ request, env: {} } as never)
+    expect((await call(new Request(url))).status).toBe(401)
+    expect((await call(new Request(url, { method: 'POST' }))).status).toBe(403)
   })
-  it('denies missing sessions and other workspaces', async () => {
-    expect((await call(route, {}, false)).status).toBe(401)
-    expect((await call('workspaces/other/chat/stream')).status).toBe(403)
-    expect((await call('workspaces/demo/databases')).status).toBe(403)
-    expect((await call(route, { DEMO_ENABLED: '0' })).status).toBe(503)
-  })
-  it('does not run cancelled requests', async () => {
-    const run = vi.fn()
-    expect((await call(route, { AI: { run } }, true, true)).status).toBe(400)
-    expect(run).not.toHaveBeenCalled()
-  })
-  it('streams clarification on ambiguity', async () => {
-    expect(await (await call(route)).text()).toContain('event: clarification_required')
-  })
-  it('fails closed on outages and exhausted budget', async () => {
-    const run = vi.fn().mockRejectedValue(Error('private error'))
-    const body = await (await call(route, { AI: { run } })).text()
-    expect(body).toContain('event: error')
-    expect(body).not.toContain('private error')
-    expect(await (await call(route, { AI: { run }, DAILY_AI_LIMIT: '0' })).text()).toContain(
-      'event: error',
-    )
-    expect(run).toHaveBeenCalledTimes(1)
+  it('does not connect when the request is cancelled', async () => {
+    const { ask } = await import('./query')
+    const args = [
+      {},
+      {},
+      {},
+      { question: 'count' },
+      AbortSignal.abort(),
+      () => {},
+    ] as unknown as Parameters<typeof ask>
+    await expect(ask(...args)).rejects.toThrow()
   })
 })

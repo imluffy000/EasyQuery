@@ -23,6 +23,7 @@ import {
   SuccessState,
   useModalFocus,
 } from '@/components/ui'
+import {cloud} from '@/lib/cloud'
 import { ApiRequestError, api } from '@/lib/api'
 import { DISTANCE, DURATION, EASE_OUT, useFlash, usePrefersReducedMotion } from '@/lib/motion'
 import { useRequestLeave, useUnsavedGuard } from '@/lib/unsavedChanges'
@@ -100,6 +101,8 @@ function validateForm(form: ConnectionForm): FieldErrors {
   }
   const maxRows = Number(form.max_rows)
   if (!Number.isInteger(maxRows) || maxRows < 1) errors.max_rows = 'Enter a row cap of at least 1.'
+  if(cloud&&maxRows>100)errors.max_rows='Maximum 100 rows.'
+  if(cloud&&timeout>5)errors.query_timeout_seconds='Maximum five seconds.'
 
   return errors
 }
@@ -108,16 +111,16 @@ const INITIAL_FORM: ConnectionForm = {
   name: '',
   engine: 'postgres',
   environment: 'development',
-  host: 'localhost',
+  host: cloud?'':'localhost',
   port: 5432,
   database_name: '',
   username: '',
   password: '',
-  ssl_mode: 'require',
+  ssl_mode: cloud?'verify-full':'require',
   read_only: true,
   allowed_schemas: 'public',
-  query_timeout_seconds: 30,
-  max_rows: 10000,
+  query_timeout_seconds: cloud?5:30,
+  max_rows: cloud?100:10000,
 }
 
 const FORM_KEYS = Object.keys(INITIAL_FORM) as (keyof ConnectionForm)[]
@@ -188,7 +191,7 @@ export function DatabasesPage() {
             <p className="micro">Connections</p>
             <h1 className="mt-0.5 text-lg font-medium text-fg">Databases</h1>
             <p className="mt-0.5 text-xs text-muted">
-              Connections are stored with encrypted credentials and queried read-only.
+              {cloud?'Use a dedicated SELECT-only PostgreSQL role on Neon, Supabase or Render. Credentials pass through the Worker over TLS and stay in tab memory only. Reloading disconnects.':'Connections are stored with encrypted credentials and queried read-only.'}
             </p>
           </div>
           <Button variant="primary" className="group" onClick={() => setWizardOpen(true)}>
@@ -748,7 +751,7 @@ function ConnectionWizard({
                     value={form.password}
                     onChange={(e) => set('password', e.target.value)}
                     error={fieldError('password')}
-                    hint={fieldError('password') ? undefined : 'Encrypted before it is stored.'}
+                    hint={fieldError('password') ? undefined : cloud?'Never saved. Use a dedicated SELECT-only role.':'Encrypted before it is stored.'}
                   />
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -757,7 +760,7 @@ function ConnectionWizard({
                     value={form.ssl_mode}
                     onChange={(e) => set('ssl_mode', e.target.value)}
                   >
-                    {['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'].map((m) => (
+                    {(cloud?['verify-full']:['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full']).map((m) => (
                       <option key={m} value={m}>
                         {m}
                       </option>
@@ -783,7 +786,7 @@ function ConnectionWizard({
                 <label className="flex cursor-pointer items-center gap-2 text-sm text-fg">
                   <input
                     type="checkbox"
-                    checked={form.read_only}
+                    disabled={cloud} checked={form.read_only}
                     onChange={(e) => set('read_only', e.target.checked)}
                     className="h-3.5 w-3.5 cursor-pointer accent-accent"
                   />
@@ -895,7 +898,7 @@ function ConnectionWizard({
                         to the confirmation below, which names what was imported. */}
                     <Button variant="primary" onClick={saveAndSync} loading={busy}>
                       <SwapText state={busy ? 'saving' : 'idle'}>
-                        {busy ? 'Saving...' : 'Save and import schema'}
+                        {busy ? 'Connecting...' : cloud?'Connect for this tab':'Save and import schema'}
                       </SwapText>
                     </Button>
                   </>

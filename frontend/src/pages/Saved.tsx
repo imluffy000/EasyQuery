@@ -103,6 +103,7 @@ export function SavedPage() {
           <div>
             <p className="micro">Library</p>
             <h1 className="mt-0.5 text-lg font-medium text-fg">Saved queries</h1>
+            {import.meta.env.VITE_CLOUDFLARE==='1' && <p className="text-xs text-muted">Saved SQL stays on this browser, even after sign-out. Avoid saving personal data and secrets.</p>}
             <p className="mt-0.5 text-xs text-muted">
               Saved SQL is validated by the same guard that protects generated queries.
             </p>

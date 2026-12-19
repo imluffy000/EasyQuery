@@ -8,7 +8,7 @@ export default defineConfig({
     name: 'pages-api-routes',
     apply: 'build',
     generateBundle() {
-      if (process.env.VITE_EASYQUERY_DEMO === '1') {
+      if (process.env.VITE_CLOUDFLARE === '1') {
         this.emitFile({ type: 'asset', fileName: '_routes.json',
           source: JSON.stringify({version: 1, include: ['/api/*'], exclude: []}) })
       }
@@ -24,7 +24,7 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: process.env.VITE_EASYQUERY_DEMO !== '1',
+    sourcemap: process.env.VITE_CLOUDFLARE !== '1',
     target: 'es2022',
     rollupOptions: {
       output: {

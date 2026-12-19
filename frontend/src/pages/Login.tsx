@@ -5,6 +5,7 @@ import { ArrowLeft, Github, Info } from 'lucide-react'
 import { Collapse, Reveal, SwapText } from '@/components/motion'
 import { Button, ErrorState, Input } from '@/components/ui'
 import { ApiRequestError, api, tokens } from '@/lib/api'
+import {cloud} from '@/lib/cloud'
 import {
   OAUTH_CANCELLED_NOTICE,
   clearOAuthOrigin,
@@ -30,6 +31,10 @@ export function LoginPage() {
   const [organization, setOrganization] = useState('My Organization')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [github,setGithub]=useState(!cloud)
+  useEffect(()=>{
+    if(cloud)void fetch('/api/v1/health').then(r=>r.json()).then(data=>setGithub(data.github===true)).catch(()=>{})
+  },[])
   // A full-page redirect is not instant, and the button stays clickable until
   // it happens. Latch which provider is going so a second click cannot start
   // a second authorization round trip.
@@ -74,6 +79,7 @@ export function LoginPage() {
               organization_name: organization,
             })
       tokens.set(pair)
+      if(cloud){window.location.replace('/dashboard');return}
       navigate('/dashboard', { replace: true })
     } catch (err) {
       setError(
@@ -96,7 +102,7 @@ export function LoginPage() {
   return (
     <div className="flex h-full items-center justify-center bg-bg px-4">
       <div className="w-full max-w-sm">
-        <Reveal index={0} variant="fade">
+        {!cloud && <Reveal index={0} variant="fade">
           <Link
             to="/"
             className="group mb-4 inline-flex items-center gap-1.5 text-2xs uppercase tracking-[0.1em]
@@ -108,7 +114,7 @@ export function LoginPage() {
             />{' '}
             Back to home
           </Link>
-        </Reveal>
+        </Reveal>}
 
         <Reveal index={1} className="mb-5 flex items-center gap-2.5">
           <div
@@ -142,7 +148,8 @@ export function LoginPage() {
                 Sign-in was cancelled. Please try again.
               </Reveal>
             )}
-            <Button
+            {cloud && <p className="text-xs text-muted">Connect your own read-only PostgreSQL account. Your database stays with your provider. Connection details last until you reload or close this tab.</p>}
+            {!cloud && <Button
               type="button"
               variant="secondary"
               className="w-full"
@@ -151,8 +158,8 @@ export function LoginPage() {
               onClick={() => socialSignIn('google')}
             >
               {redirecting === 'google' ? 'Redirecting...' : 'Continue with Google'}
-            </Button>
-            <Button
+            </Button>}
+            {github && <><Button
               type="button"
               variant="secondary"
               className="w-full"
@@ -165,7 +172,7 @@ export function LoginPage() {
             </Button>
             <div className="flex items-center gap-2 text-2xs uppercase tracking-[0.1em] text-subtle">
               <span className="h-px flex-1 bg-border" /> Or <span className="h-px flex-1 bg-border" />
-            </div>
+            </div></>}
             <Input
               name="email"
               type="email"

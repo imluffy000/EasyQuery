@@ -17,7 +17,7 @@ import { cn, formatDuration, formatNumber } from '@/lib/utils'
 import { useAppStore } from '@/stores/useAppStore'
 import type { ChatResponse, StreamEventName } from '@/types/api'
 
-const EXAMPLES = [
+const EXAMPLES = import.meta.env.VITE_CLOUDFLARE==='1'?[]:[
   'How many users signed up this month?',
   'Show monthly revenue for this year.',
   'Which products have the highest return rate?',
@@ -98,7 +98,7 @@ export function ChatWorkspace({ canOverrideCost }: { canOverrideCost: boolean })
   const ask = useCallback(
     async (
       question: string,
-      opts: { clarificationAnswer?: string; approveExpensive?: boolean } = {},
+      opts: { clarificationAnswer?: string; approveExpensive?: boolean; approval?:unknown } = {},
     ) => {
       if (!workspaceId || !databaseId || !question.trim()) return
 
@@ -123,6 +123,7 @@ export function ChatWorkspace({ canOverrideCost }: { canOverrideCost: boolean })
             conversation_id: conversationId,
             clarification_answer: opts.clarificationAnswer ?? null,
             approve_expensive: opts.approveExpensive ?? false,
+            approval: opts.approval,
           },
           {
             signal: controller.signal,
@@ -226,7 +227,7 @@ export function ChatWorkspace({ canOverrideCost }: { canOverrideCost: boolean })
                   Ask a question about your data
                 </StaggerItem>
                 <StaggerItem as="p" index={1} className="mt-1 text-xs text-muted">
-                  Questions are translated to read-only SQL, validated, and explained.
+                  {import.meta.env.VITE_CLOUDFLARE==='1'?'Workers AI receives your question and visible schema names and types. Ask for a count, sum, average, minimum, maximum, distinct count or list from one table. You can group and filter by one column. History stays in this tab.':'Questions are translated to read-only SQL, validated, and explained.'}
                 </StaggerItem>
                 <ul className="mt-4 space-y-1.5">
                   {EXAMPLES.map((example, i) => (
@@ -258,7 +259,7 @@ export function ChatWorkspace({ canOverrideCost }: { canOverrideCost: boolean })
                   onClarify={(answer) =>
                     void ask(turn.question, { clarificationAnswer: answer })
                   }
-                  onApprove={() => void ask(turn.question, { approveExpensive: true })}
+                  onApprove={() => void ask(turn.question, { approveExpensive: true, approval:(turn.response as (ChatResponse & {approval?:unknown})|null)?.approval })}
                   onShowDetails={setDetailsFor}
                   onCancelConfirm={() => cancelConfirmation(turn.id)}
                 />
@@ -380,12 +381,13 @@ function TurnView({
             {response.awaiting_clarification && response.clarification ? (
               <ClarificationPrompt clarification={response.clarification} onAnswer={onClarify} />
             ) : response.awaiting_confirmation && response.cost ? (
+              <>{import.meta.env.VITE_CLOUDFLARE==='1'&&<pre className="whitespace-pre-wrap text-xs">{response.generated_sql} {response.warnings.join(' ')}</pre>}
               <ConfirmationPrompt
                 cost={response.cost}
                 canOverride={canOverrideCost}
                 onApprove={onApprove}
                 onCancel={onCancelConfirm}
-              />
+              /></>
             ) : (
               // Arrival order is reading order: that it worked, what it
               // means, how far to trust it, then the data and the SQL behind

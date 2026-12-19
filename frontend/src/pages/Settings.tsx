@@ -191,9 +191,7 @@ export function SettingsPage() {
         >
           <div className="p-3">
             <p className="mb-3 text-xs text-muted">
-              Definitions the planner treats as authoritative. Defining what &ldquo;revenue&rdquo;
-              or &ldquo;active user&rdquo; means for your schema is the cheapest way to raise
-              accuracy.
+              Define terms for the query planner. {import.meta.env.VITE_CLOUDFLARE==='1' && 'These notes stay in the tab and are sent to Workers AI with your questions. Do not include secrets.'}
             </p>
 
             {!databaseId ? (

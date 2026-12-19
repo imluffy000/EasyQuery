@@ -190,7 +190,7 @@ export function App() {
           path="/"
           element={
             <PublicOnly>
-              <LandingPage />
+              {import.meta.env.VITE_CLOUDFLARE==='1'? <Navigate to="/login" replace /> : <LandingPage />}
             </PublicOnly>
           }
         />

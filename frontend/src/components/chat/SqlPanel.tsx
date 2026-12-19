@@ -65,6 +65,7 @@ export function SqlViewer({
     monaco.editor.setTheme('instrument')
   }
 
+  if(import.meta.env.VITE_CLOUDFLARE==='1')return <textarea aria-label={ariaLabel} className="w-full bg-surface p-3 font-mono text-xs text-fg" style={{height}} value={sql} readOnly={readOnly} onChange={e=>onChange?.(e.target.value)} />
   return (
     <Editor
       height={height}

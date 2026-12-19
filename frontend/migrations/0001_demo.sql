@@ -1,11 +1,11 @@
-CREATE TABLE identities(github_id TEXT PRIMARY KEY, workspace TEXT NOT NULL UNIQUE, enabled INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE sessions(digest TEXT PRIMARY KEY, workspace TEXT REFERENCES identities(workspace), expires INTEGER NOT NULL);
-CREATE INDEX session_expiry ON sessions(expires);
-CREATE TABLE datasets(id TEXT PRIMARY KEY, metadata TEXT NOT NULL);
-INSERT INTO datasets VALUES ('orders','["id","status","total_amount"]');
-CREATE TABLE history(id TEXT PRIMARY KEY, workspace TEXT NOT NULL, question TEXT NOT NULL, intent TEXT, outcome TEXT NOT NULL, created INTEGER NOT NULL);
-CREATE INDEX by_workspace ON history(workspace,created);
-CREATE TABLE approvals(id TEXT PRIMARY KEY, workspace TEXT NOT NULL, query_key TEXT NOT NULL, expires INTEGER NOT NULL);
-CREATE TABLE audit(id INTEGER PRIMARY KEY, workspace TEXT NOT NULL, event TEXT NOT NULL, created INTEGER NOT NULL);
-CREATE INDEX by_time ON audit(created);
-CREATE TABLE usage(day TEXT PRIMARY KEY, attempts INTEGER NOT NULL);
+-- Fresh Cloudflare install. The identity store never receives user database content.
+CREATE TABLE IF NOT EXISTS accounts (
+  id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
+  organization TEXT NOT NULL, created TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS logins (
+  digest TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id),
+  expires INTEGER NOT NULL, signer TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS logins_expiry ON logins(expires);
+CREATE TABLE IF NOT EXISTS quotas (bucket TEXT PRIMARY KEY, n INTEGER NOT NULL);

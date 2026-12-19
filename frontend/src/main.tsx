@@ -4,7 +4,6 @@ import { BrowserRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { App } from '@/App'
-import { Demo } from './Demo'
 import { MotionProvider } from '@/components/motion'
 import { UnsavedChangesProvider } from '@/lib/unsavedChanges'
 import { applyTheme, useAppStore, watchSystemTheme } from '@/stores/useAppStore'
@@ -37,7 +36,7 @@ createRoot(container).render(
         <MotionProvider>
           {/* Inside the router: the guard navigates on the user's behalf. */}
           <UnsavedChangesProvider>
-            {import.meta.env.VITE_EASYQUERY_DEMO === '1' ? <Demo /> : <App />}
+            <App />
           </UnsavedChangesProvider>
         </MotionProvider>
       </BrowserRouter>

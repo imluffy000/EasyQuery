@@ -27,6 +27,7 @@ import type {
   ValidateSQLResult,
 } from '@/types/api'
 
+import {cloud, cloudRequest, connection, resetCloud, track} from './cloud'
 const BASE = import.meta.env.VITE_API_URL ?? '/api/v1'
 
 const ACCESS_KEY = 'dbc.access'
@@ -64,6 +65,7 @@ export const tokens = {
     localStorage.setItem(REFRESH_KEY, pair.refresh_token)
   },
   clear() {
+    resetCloud()
     localStorage.removeItem(ACCESS_KEY)
     localStorage.removeItem(REFRESH_KEY)
   },
@@ -108,6 +110,9 @@ interface RequestOptions extends RequestInit {
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if(cloud && path.startsWith('/workspaces/') && !path.endsWith('/inspect')){
+    return await cloudRequest(path,options,(ws,c)=>post('/workspaces/'+ws+'/inspect',{connection:c})) as T
+  }
   const { retryOn401 = true, ...init } = options
   const headers = new Headers(init.headers)
   headers.set('Content-Type', 'application/json')
@@ -231,6 +236,7 @@ export async function streamChat(
     signal?: AbortSignal
   },
 ): Promise<void> {
+  const turn=body as {question:string,database_id:string}
   const send = async (retry: boolean): Promise<Response> => {
     const headers = new Headers({ 'Content-Type': 'application/json' })
     const access = tokens.access
@@ -239,7 +245,8 @@ export async function streamChat(
     const res = await fetch(`${BASE}/workspaces/${workspaceId}/chat/stream`, {
       method: 'POST',
       headers,
-      body: JSON.stringify(body),
+      body: JSON.stringify(cloud?{...turn,connection:connection(turn.database_id),
+        glossary:sessionStorage.getItem('easyquery:'+workspaceId+':glossary:'+turn.database_id)?.slice(0,1500)}:body),
       signal: handlers.signal,
     })
     if (res.status === 401 && retry && (await refreshTokens())) return send(false)
@@ -285,7 +292,9 @@ export async function streamChat(
       }
       if (dataLines.length) {
         try {
-          handlers.onEvent(event as StreamEventName, JSON.parse(dataLines.join('\n')))
+          const payload=JSON.parse(dataLines.join('\n'))
+          if(cloud&&event==='result')track(turn,payload)
+          handlers.onEvent(event as StreamEventName, payload)
         } catch {
           handlers.onEvent(event as StreamEventName, null)
         }
