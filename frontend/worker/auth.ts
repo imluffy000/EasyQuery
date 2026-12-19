@@ -4,6 +4,12 @@ export interface Env {
   DAILY_AI_LIMIT: string
   GITHUB_CLIENT_ID?: string
   GITHUB_CLIENT_SECRET?: string
+  /** Hyperdrive config pointing at one Supabase database, with Supabase's CA. */
+  SUPABASE?: Hyperdrive
+  /** That database's pooler host, as users type it in the connection form. */
+  SUPABASE_HOST?: string
+  /** Pages secret: the same read-only login's password. */
+  SUPABASE_PASSWORD?: string
 }
 export type Account = { id: string; email: string; organization: string; signer: string }
 export function fail(status: number, message: string) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bounded, plan } from './templates'
-import { config } from './query'
+import { config, explain, route } from './query'
+import type { Env } from './auth'
 import { onRequest } from '../functions/api/[[path]]'
 const columns = ['amount', 'region'].map((column_name, i) => ({
   schema_name: 'public',
@@ -78,5 +79,67 @@ describe('Cloudflare read-only analytics', () => {
       () => {},
     ] as unknown as Parameters<typeof ask>
     await expect(ask(...args)).rejects.toThrow()
+  })
+  describe('Supabase through Hyperdrive', () => {
+    const pooler = 'aws-1-eu-west-1.pooler.supabase.com'
+    const form = {
+      host: pooler,
+      port: 5432,
+      username: 'reader.ref',
+      password: 'right-password',
+      database_name: 'postgres',
+      allowed_schemas: ['demo'],
+      read_only: true,
+    }
+    const hd = {
+      host: 'hd.local',
+      port: 5432,
+      user: 'reader.ref',
+      password: 'rnd',
+      database: 'postgres',
+    }
+    const env = {
+      SUPABASE: hd,
+      SUPABASE_HOST: pooler,
+      SUPABASE_PASSWORD: 'right-password',
+    } as unknown as Env
+    const c = config(form)
+
+    it('routes the configured database through Hyperdrive without client TLS', () => {
+      expect(route(env, c)).toEqual({
+        host: 'hd.local',
+        port: 5432,
+        username: 'reader.ref',
+        password: 'rnd',
+        ssl: false,
+      })
+    })
+    it('keeps verified TLS for other providers', () => {
+      const neon = config({ ...form, host: 'ep-x.neon.tech' })
+      expect(route(env, neon)).toMatchObject({ host: 'ep-x.neon.tech', ssl: true })
+    })
+    it('refuses Supabase when Hyperdrive is not configured', () => {
+      expect(() => route({} as Env, c)).toThrow(/not enabled/)
+    })
+    it('refuses any other Supabase login or a wrong password', () => {
+      for (const patch of [
+        { password: 'wrong-password' },
+        { password: 'right-passwor' },
+        { username: 'postgres.ref' },
+        { host: 'db.other.supabase.co' },
+        { database_name: 'other' },
+      ])
+        expect(() => route(env, config({ ...form, ...patch }))).toThrow(/only connects/)
+    })
+    it('names actionable failures without echoing server text', () => {
+      expect(explain({ code: '28P01', message: 'secret detail' })).toBe(
+        'Wrong username or password.',
+      )
+      expect(
+        explain(new Error('TLS handshake failed: invalid peer certificate: UnknownIssuer')),
+      ).toMatch(/certificate/)
+      expect(explain({ code: 'CONNECT_TIMEOUT' })).toMatch(/reach/)
+      expect(explain(new Error('anything else'))).not.toContain('anything')
+    })
   })
 })

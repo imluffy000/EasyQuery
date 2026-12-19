@@ -54,14 +54,68 @@ export function config(input: unknown) {
   }
 }
 type Config = ReturnType<typeof config>
-async function connect<T>(c: Config, fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T> {
+const isSupabase = (host: string) => /(^|\.)supabase\.(co|com)$/.test(host)
+const sameText = (a: string, b: string) => {
+  const x = new TextEncoder().encode(a)
+  const y = new TextEncoder().encode(b)
+  let diff = x.length ^ y.length
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0)
+  return diff === 0
+}
+/**
+ * Where to open the socket for this connection.
+ *
+ * Supabase signs its PostgreSQL certificates with its own CA, which the Workers
+ * runtime does not trust and cannot be told to trust ("UnknownIssuer"). The
+ * only verified path is Hyperdrive, configured with Supabase's CA. That binding
+ * points at one database, so the submitted login must match it exactly, and
+ * the password is checked against a Pages secret holding the same credential.
+ */
+export function route(env: Env, c: Config) {
+  if (!isSupabase(c.host))
+    return { host: c.host, port: c.port, username: c.username, password: c.password, ssl: true }
+  const hd = env.SUPABASE
+  if (!hd || !env.SUPABASE_HOST || !env.SUPABASE_PASSWORD)
+    return deny('Supabase connections are not enabled on this deployment.')
+  if (
+    c.host !== env.SUPABASE_HOST ||
+    c.username !== hd.user ||
+    c.database !== hd.database ||
+    !sameText(c.password, env.SUPABASE_PASSWORD)
+  )
+    return deny(
+      'This deployment only connects to its configured Supabase database. Check host, database, username and password.',
+    )
+  // Hyperdrive's local endpoint holds the verified TLS session to Supabase.
+  return { host: hd.host, port: hd.port, username: hd.user, password: hd.password, ssl: false }
+}
+/** A cause the user can act on, without echoing server text. */
+export function explain(e: unknown) {
+  const err = e as { code?: string; message?: string }
+  const text = String(err?.message ?? '')
+  if (err?.code === '28P01' || err?.code === '28000') return 'Wrong username or password.'
+  if (err?.code === '3D000') return 'That database does not exist.'
+  if (err?.code === '57014') return 'The query took longer than the five-second limit.'
+  if (err?.code === '42501') return 'This login lacks SELECT or USAGE on the chosen schemas.'
+  if (/certificate|UnknownIssuer|TLS|SSL/i.test(text))
+    return 'The database TLS certificate could not be verified.'
+  if (/CONNECT_TIMEOUT|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|connect/i.test(text + (err?.code ?? '')))
+    return 'Could not reach the database. Check the host and port.'
+  return 'PostgreSQL request failed. Check host, port, permissions and the five-second query timeout.'
+}
+async function connect<T>(
+  env: Env,
+  c: Config,
+  fn: (tx: postgres.TransactionSql) => Promise<T>,
+): Promise<T> {
+  const target = route(env, c)
   const client = postgres({
-    host: c.host,
-    port: c.port,
-    username: c.username,
-    password: c.password,
+    host: target.host,
+    port: target.port,
+    username: target.username,
+    password: target.password,
     database: c.database,
-    ssl: true,
+    ssl: target.ssl,
     max: 1,
     prepare: false,
     fetch_types: false,
@@ -81,15 +135,13 @@ async function connect<T>(c: Config, fn: (tx: postgres.TransactionSql) => Promis
     })) as T
   } catch (e) {
     if (e instanceof PublicError) throw e
-    return deny(
-      'PostgreSQL request failed. Check TLS, host, port, permissions and the five-second query timeout.',
-    )
+    return deny(explain(e))
   } finally {
     await client.end({ timeout: 1 })
   }
 }
-export async function inspect(c: Config) {
-  return connect(c, async (tx) => {
+export async function inspect(env: Env, c: Config) {
+  return connect(env, c, async (tx) => {
     const rows = await tx.unsafe<Column[]>(
       `SELECT n.nspname AS schema_name,c.relname AS table_name,a.attname AS column_name,t.typname AS data_type,
  has_table_privilege(c.oid,'INSERT,UPDATE,DELETE,TRUNCATE') OR has_schema_privilege(n.oid,'CREATE') AS writable,
@@ -155,7 +207,7 @@ export async function ask(
   }
   signal.throwIfAborted()
   send('retrieving_schema')
-  const columns = await inspect(c)
+  const columns = await inspect(env, c)
   const schema = columns
     .map((r) => r.schema_name + '.' + r.table_name + '.' + r.column_name + ':' + r.data_type)
     .join('\n')
@@ -220,7 +272,7 @@ export async function ask(
   response.tables_used = [p.table]
   if (p.args.length) response.warnings.push('Bound filter value: ' + p.args[0])
   send('checking_cost')
-  const estimate = await connect(c, async (tx) => {
+  const estimate = await connect(env, c, async (tx) => {
     const [row] = await tx.unsafe('EXPLAIN (FORMAT JSON) ' + p.sql, p.args)
     return row?.['QUERY PLAN']?.[0]?.Plan
   }).catch(() => null)
@@ -252,7 +304,7 @@ export async function ask(
   signal.throwIfAborted()
   send('executing_query')
   const started = Date.now()
-  response.result = await connect(c, async (tx) => {
+  response.result = await connect(env, c, async (tx) => {
     signal.throwIfAborted()
     const query = tx.unsafe(p.sql, p.args)
     const cancel = () => {

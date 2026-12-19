@@ -75,7 +75,7 @@ async function api(req: Request, env: Env) {
     return fail(429, 'Wait a minute before reconnecting.')
   if (action === 'inspect') {
     const start = Date.now()
-    const rows = await inspect(c)
+    const rows = await inspect(env, c)
     return Response.json({ rows, latency_ms: Date.now() - start })
   }
   if (action !== 'chat/stream') return fail(404, 'Unknown endpoint.')

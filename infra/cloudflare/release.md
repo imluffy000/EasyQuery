@@ -39,6 +39,26 @@ single filter. There is no unrestricted SQL execution. The default ceilings are
 per UTC day and 90 attempts per deployment per UTC day in production.
 Free plan quotas may exhaust earlier. There is no paid fallback.
 
+## Supabase
+
+Supabase signs its PostgreSQL certificates with its own CA. The Workers
+runtime rejects them (`invalid peer certificate: UnknownIssuer`) and cannot be
+given another CA, so a Supabase host typed into the form is never dialled
+directly. It goes through one Hyperdrive config that trusts Supabase's CA:
+
+1. Download the CA from Supabase: Project Settings, Database, SSL
+   Configuration, Download certificate (`prod-ca-2021.crt`).
+2. `npx wrangler cert upload certificate-authority --ca-cert prod-ca-2021.crt --name supabase-root-2021`
+3. Create the config with the read-only login, session pooler port 5432,
+   `--sslmode verify-full`, the CA id from step 2 and `--caching-disabled`.
+4. Put its id in the `hyperdrive` binding in `wrangler.jsonc`, keep
+   `SUPABASE_HOST` equal to the pooler host, and store the same login's
+   password with `npx wrangler pages secret put SUPABASE_PASSWORD --project-name easyquery`.
+
+The form must then match that host, database, username and password exactly.
+Any other Supabase database is refused. Neon and Render connect directly
+with verified TLS as before. Preview deployments have no Supabase binding.
+
 ## Verification
 
 2026-12-19. Staging sign-up, login, logout and a live Workers AI count plan
