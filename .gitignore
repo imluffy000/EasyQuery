@@ -34,3 +34,6 @@ dist/
 
 
 .design-system
+
+# Codex local config
+.codex/
