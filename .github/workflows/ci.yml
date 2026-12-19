@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, cloudflare-migration]
   pull_request:
   workflow_dispatch:
 
@@ -115,9 +115,17 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install
         working-directory: frontend
-        run: npm install
+        run: npm ci
+      - name: Verify demo safeguards
+        working-directory: frontend
+        run: |
+          npm test
+          npx --no-install tsc -p tsconfig.worker.json
       - name: Type-check and build
         working-directory: frontend
+        env:
+          VITE_EASYQUERY_DEMO: '1'
+          VITE_API_URL: /api/v1
         run: npm run build
 
   security-scan:

@@ -4,7 +4,16 @@ import react from '@vitejs/plugin-react'
 import path from 'node:path'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), {
+    name: 'pages-api-routes',
+    apply: 'build',
+    generateBundle() {
+      if (process.env.VITE_EASYQUERY_DEMO === '1') {
+        this.emitFile({ type: 'asset', fileName: '_routes.json',
+          source: JSON.stringify({version: 1, include: ['/api/*'], exclude: []}) })
+      }
+    },
+  }],
   resolve: { alias: { '@': path.resolve(__dirname, './src') } },
   server: {
     port: 5173,
@@ -15,7 +24,7 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    sourcemap: process.env.VITE_EASYQUERY_DEMO !== '1',
     target: 'es2022',
     rollupOptions: {
       output: {
