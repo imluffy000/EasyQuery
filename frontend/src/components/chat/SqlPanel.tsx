@@ -268,6 +268,12 @@ export function QueryDetailsDrawer({
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
           <Detail label="Status" value={response.errors.length ? 'Failed' : 'Success'} />
           <Detail label="Duration" value={formatDuration(result?.duration_ms)} />
+          {response.planner && <Detail label="Planner" value={response.planner} />}
+          {response.timings && <>
+            <Detail label="Schema lookup" value={formatDuration(response.timings.schema)} />
+            <Detail label="Planning" value={formatDuration(response.timings.planning)} />
+            <Detail label="Cost check" value={formatDuration(response.timings.cost)} />
+          </>}
           <Detail label="Rows" value={formatNumber(result?.row_count)} />
           <Detail label="Truncated" value={result?.truncated ? 'Yes' : 'No'} />
         </dl>

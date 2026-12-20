@@ -52,10 +52,16 @@ directly. It goes through one Hyperdrive config that trusts Supabase's CA:
 3. Create the config with the read-only login, session pooler port 5432,
    `--sslmode verify-full`, the CA id from step 2 and `--caching-disabled`.
 4. Put its id in the `hyperdrive` binding in `wrangler.jsonc`, keep
-   `SUPABASE_HOST` equal to the pooler host, and store the same login's
+   `SUPABASE_HOST` equal to the session pooler host and `SUPABASE_USER` equal
+   to the origin login including the project suffix. Use port 5432 and the
+   `postgres` database. Keep caching disabled. Store the same login's
    password with `npx wrangler pages secret put SUPABASE_PASSWORD --project-name easyquery`.
 
-The form must then match that host, database, username and password exactly.
+The form must then match that host, port, database, username and password exactly.
+Hyperdrive supplies separate proxy credentials. The Worker checks the actual
+PostgreSQL role and database before accessing the schema. To rotate a temporary
+login, update Hyperdrive and the Pages secret together, update SUPABASE_USER
+if the role changed, then redeploy. Reloading clears the form session only.
 Any other Supabase database is refused. Neon and Render connect directly
 with verified TLS as before. Preview deployments have no Supabase binding.
 

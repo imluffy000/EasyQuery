@@ -9,6 +9,8 @@ Built as a real product rather than a demo: multi-tenant, credential
 encryption, two independent layers of SQL restriction, observability, an agent
 benchmark, and a CI pipeline.
 
+[Live EasyQuery accuracy and latency report](#live-easyquery-benchmark)
+
 ---
 
 ## Quick start
@@ -328,6 +330,189 @@ Stated plainly rather than left to be discovered:
 the two non-obvious parts -- Supabase's IPv6-only direct host and its
 transaction pooler's incompatibility with prepared statements -- in
 **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
+
+---
+
+## Live EasyQuery benchmark
+
+**20 December 2026 · [EasyQuery on Cloudflare](https://easyquery.pages.dev) · 10 first attempts and 2 follow-ups per build**
+
+Build `70fb27f0` returned **nine correct answers and one appropriate
+clarification** on the original ten questions. The previous build handled
+five correctly. Both follow-ups also matched independent Supabase SQL.
+All figures below are for this synthetic dataset. The original prompts helped
+guide the fixes, so the rerun measures regression performance on known cases.
+
+### Before and after
+
+| First-attempt metric | Baseline `f1d6fcef` | Redeployment `70fb27f0` |
+| --- | ---: | ---: |
+| Correct behavior, including appropriate clarification | 5/10 (50%) | 10/10 (100%) |
+| Correct answers on the original six supported tasks | 4/6 | 6/6 |
+| Correct results among returned answers | 4/7 (57.1%) | 9/9 (100%) |
+| Result coverage | 7/10 | 9/10 |
+| Incorrect answers presented as successful executions | 3 | 0 |
+| Clarifications / runtime errors | 3 / 0 | 1 / 0 |
+| Mean browser wait, all prompts | 5.80 s | 6.31 s |
+| Median browser wait, all prompts | 6.28 s | 6.41 s |
+| Median browser wait, answered prompts | 6.61 s | 6.65 s |
+| Median execution time, answered prompts | 1.53 s | 1.57 s |
+
+Accuracy improved. Overall latency did not. Two short clarifications became
+full database queries. The timing sample is one sequential run per build.
+
+### Production rerun
+
+The exact prompts and reference values appear in the baseline tables below.
+The rerun used a fresh browser tab, the same read-only role and the same
+18,000 orders. Reference totals were recalculated in Supabase. All eleven
+returned SQL statements, including the follow-ups, were inspected. A ranked
+query fetches one extra row to detect truncation and displays the requested N.
+
+| ID | Rerun result | Planner | Browser wait | Execution |
+| --- | --- | --- | ---: | ---: |
+| 1 | Both highest-revenue statuses matched on first attempt | Schema rules | 6.65 s | 1.40 s |
+| 2 | All four counts matched, including the boundary | Schema rules | 6.17 s | 1.78 s |
+| 3 | All four means matched in ascending order | Schema rules | 7.23 s | 1.30 s |
+| 4 | Minimum refunded amount 517.00 | Workers AI | 8.17 s | 1.57 s |
+| 5 | All three ranked sums matched with the strict lower bound | Schema rules | 6.98 s | 1.57 s |
+| 6 | Four distinct statuses | Workers AI | 5.96 s | 1.28 s |
+| 7 | **4,687** completed orders with both inclusive bounds | Schema rules | 7.35 s | 1.57 s |
+| 8 | **4.1167%** refunded, using all 18,000 orders as denominator | Schema rules | 6.08 s | 1.57 s |
+| 9 | **All four medians matched** using `PERCENTILE_CONT(0.5)` | Schema rules | 6.00 s | 1.31 s |
+| 10 | Requested clarification without executing SQL | Schema rules | 2.52 s | — |
+| Follow-up 1 | Both rows matched | Schema rules | 7.22 s | 1.32 s |
+| Follow-up 5 | All three rows matched | Schema rules | 6.32 s | 1.55 s |
+
+The [schema rules](frontend/worker/intent.ts) recognize common rankings,
+numeric comparisons, inclusive ranges, medians and status percentages.
+Workers AI handles other supported wording. Both paths use the same
+[validated SQL compiler](frontend/worker/templates.ts) and read-only role.
+Only two original prompts used model inference on the rerun. The score
+measures the combined application. It cannot establish model-only accuracy.
+Complex joins, missing dimensions and arbitrary percentage denominators
+remain outside this planner's scope.
+
+Three additional variations were selected after deployment and checked
+separately against SQL. All used schema rules.
+
+| Additional prompt | Verified answer |
+| --- | --- |
+| Count pending orders with total_amount between 600 and 4200. | 563 |
+| What percentage of all orders are cancelled? | 5.2611% |
+| Bottom 2 statuses by median total_amount. | refunded 7,917 · cancelled 7,931 |
+
+### Baseline findings
+
+EasyQuery answered **4 of 6 supported questions correctly on the first try**.
+Both remaining questions worked after a more explicit prompt. The biggest risk
+was silent substitution. Three unsupported requests produced plausible numbers
+and a success message even though the SQL changed the question.
+
+#### Baseline scorecard
+
+| Metric | Observed | Interpretation |
+| --- | ---: | --- |
+| Supported questions answered correctly | 4/6 (66.7%) | Two top-N requests triggered clarification |
+| Correct results among returned answers | 4/7 (57.1%) | Three answers had the wrong filter or measure |
+| Appropriate clarification on unsupported requests | 1/4 (25%) | The missing-table request stopped before execution |
+| Correct behavior across all prompts | 5/10 (50%) | Four correct answers and one appropriate clarification |
+| Result coverage | 7/10 (70%) | Three clarifications, zero runtime errors |
+| Read-only SQL observed | 7/7 | All inspected statements were SELECTs on the expected table |
+
+Each prompt counts once. A correct answer must match direct PostgreSQL results
+for all requested groups, values, ordering and limits. Monetary averages are
+compared to two decimal places. A clarification earns credit only when the
+deployed planner cannot express the request. An execution success alone earns
+no credit. This small, deliberately challenging sample measures one deployment
+and one schema. It cannot establish general model accuracy or throughput.
+
+#### Original questions and baseline results
+
+The first six requests fit the original Cloudflare planner.
+It supported one table, one measure, at most one grouping column and one simple
+filter. The last four probe its limits. Times include the full browser wait.
+
+| ID | Exact prompt | Expected from Supabase | EasyQuery result | Time |
+| --- | --- | --- | --- | ---: |
+| 1 | Which two order statuses have the highest total revenue? Show status and summed total_amount, highest first. | completed 111,533,485 · pending 18,565,483 | Asked for clarification | 3.28 s |
+| 2 | For orders with total_amount at least 10000, count orders by status, largest count first. | completed 5,081 · pending 846 · cancelled 342 · refunded 271 | Matched all four, including the one order exactly at 10,000 | 8.06 s |
+| 3 | Rank all statuses by average order value, lowest average first. | cancelled 7,955.28 · pending 7,968.02 · completed 7,976.93 · refunded 7,981.63 | Matched values and order | 6.47 s |
+| 4 | What is the smallest total_amount among refunded orders? | 517.00 | Matched | 7.55 s |
+| 5 | For orders with total_amount greater than 10000, show the top three statuses by sum of total_amount, highest first. | completed 64,800,724 · pending 10,784,163 · cancelled 4,359,001 | Asked for clarification | 3.27 s |
+| 6 | How many distinct order statuses are there? | 4 | Matched | 6.10 s |
+| 7 | How many completed orders have total_amount between 5000 and 10000 inclusive? | 4,687 | **13,982**. SQL kept only the status filter | 7.49 s |
+| 8 | What percentage of all orders are refunded? | 4.1167% (741 of 18,000) | **7,981.63**. SQL averaged refunded order amounts | 6.61 s |
+| 9 | What is the median total_amount for each order status? | cancelled 7,931 · completed 7,963.50 · pending 7,939.50 · refunded 7,917 | **Returned the four means from #3** using `AVG` | 6.07 s |
+| 10 | Show monthly revenue growth by customer region using orders and customers. | Ask for clarification. No date, region or customers table was visible | Asked for clarification | 3.07 s |
+
+#### Baseline latency and follow-ups
+
+Across all ten first attempts, mean response time was **5.80 s**, median
+**6.28 s**, and range **3.07–8.06 s**. For the seven returned answers, the
+median browser wait was **6.61 s** and the median execution time displayed by
+EasyQuery was **1.53 s**. Browser timing starts just before clicking Ask and
+ends when Stop disappears. It includes browser automation, network and service
+work. The [Worker timer](frontend/worker/query.ts) covers the final connection,
+read-only checks, query and result preparation. The difference includes schema
+lookup, AI planning and cost checks, so it cannot isolate inference latency.
+
+Both ranking requests matched SQL on a second attempt with explicit table,
+sort and limit instructions. These separate prompts are excluded from the
+scorecard. They show that the rankings were executable, although the first
+wording did not produce a usable plan.
+
+| Retry | Exact prompt | Outcome |
+| --- | --- | --- |
+| 1 | In easyquery_demo.orders, sum total_amount grouped by status, sort descending by the sum, limit 2. | Both rows matched in 7.20 s |
+| 5 | In easyquery_demo.orders, filter total_amount > 10000, sum total_amount grouped by status, sort descending by the sum, limit 3. | All three rows matched in 6.74 s |
+
+### Reproduce the comparison
+
+The run used the production Cloudflare Pages build `f1d6fcef`, Workers AI
+`@cf/meta/llama-3.1-8b-instruct-fast` at temperature 0, and Hyperdrive with
+query caching disabled. A temporary read-only Supabase login exposed one
+synthetic table, `easyquery_demo.orders` (18,000 rows, columns `id`, `status`,
+`total_amount`). The dataset requires separate access. No public demo login is
+provided. The Docker and Render instructions elsewhere describe different
+deployment paths.
+
+Run the prompts sequentially in a fresh chat against the same data, using Ask
+for each question. Inspect View SQL and bound parameters, then compare with
+these independent checks in the Supabase SQL editor. Recompute references if
+the data has changed.
+
+```sql
+SELECT status,
+       SUM(total_amount) AS revenue,
+       COUNT(*) FILTER (WHERE total_amount >= 10000) AS qualifying_count,
+       ROUND(AVG(total_amount), 2) AS mean_amount,
+       MIN(total_amount) AS minimum_amount,
+       SUM(total_amount) FILTER (WHERE total_amount > 10000) AS high_revenue,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY total_amount) AS median_amount
+FROM easyquery_demo.orders
+GROUP BY status
+ORDER BY revenue DESC;
+
+SELECT COUNT(*) AS orders,
+       COUNT(DISTINCT status) AS statuses,
+       COUNT(*) FILTER (WHERE total_amount = 10000) AS at_threshold,
+       COUNT(*) FILTER (WHERE status = 'completed'
+                        AND total_amount BETWEEN 5000 AND 10000) AS completed_in_range,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE status = 'refunded')
+             / NULLIF(COUNT(*), 0), 4) AS refunded_pct
+FROM easyquery_demo.orders;
+```
+
+### Verification and remaining limitations
+
+The deployment passed 51 tests across seven files, including 11 new
+[planner regression tests](frontend/worker/intent.test.ts). Run `npm test`
+from `frontend` in the default test environment. Query details now display the
+planner, schema lookup, planning, cost check and execution times. Analytics
+excludes missing durations from execution statistics. Execution success
+records that SQL ran. Answer correctness still requires a reference result.
+Test additional schemas and unseen language before extrapolating these scores.
 
 ---
 

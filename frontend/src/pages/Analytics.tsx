@@ -201,7 +201,8 @@ export function AnalyticsPage() {
             <Stat index={1} label="Queries today" value={formatNumber(s.queries_today)} />
             <Stat
               index={2}
-              label="Success rate"
+              label="Execution success"
+              sub="SQL ran successfully. Answer accuracy requires verification."
               value={`${s.success_rate}%`}
               tone={s.success_rate >= 95 ? 'ok' : s.success_rate >= 80 ? 'warn' : 'danger'}
             />

@@ -8,6 +8,7 @@ export interface Env {
   SUPABASE?: Hyperdrive
   /** That database's pooler host, as users type it in the connection form. */
   SUPABASE_HOST?: string
+  SUPABASE_USER?: string
   /** Pages secret: the same read-only login's password. */
   SUPABASE_PASSWORD?: string
 }

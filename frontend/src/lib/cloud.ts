@@ -51,7 +51,7 @@ export function track(body: { question: string; database_id: string }, response:
     assumptions: [],
     retry_count: 0,
     cost_usd: 0,
-    model: 'Workers AI',
+    model: response.planner ?? 'Workers AI',
     created_at: new Date().toISOString(),
   })
   if (history.length > 100) history.pop()
@@ -98,7 +98,7 @@ function tree(id: string, rows: Row[]): SchemaTree {
 }
 function analytics(days: number) {
   const list = history.filter((h) => Date.parse(h.created_at) > Date.now() - days * 86400000)
-  const times = list.map((h) => h.duration_ms ?? 0).sort((a, b) => a - b)
+  const times = list.flatMap((h) => h.duration_ms == null ? [] : [h.duration_ms]).sort((a, b) => a - b)
   const counts: Record<string, number> = {},
     tables: Record<string, number> = {},
     daily: Record<string, number> = {}
@@ -113,8 +113,8 @@ function analytics(days: number) {
     summary: {
       queries_today: daily[new Date().toISOString().slice(0, 10)] ?? 0,
       success_rate: Math.round((100 * (counts.success ?? 0)) / n),
-      avg_latency_ms: times.reduce((a, b) => a + b, 0) / n,
-      p95_latency_ms: times[Math.ceil(n * 0.95) - 1] ?? 0,
+      avg_latency_ms: times.reduce((a, b) => a + b, 0) / (times.length || 1),
+      p95_latency_ms: times[Math.ceil(times.length * 0.95) - 1] ?? 0,
       avg_llm_latency_ms: 0,
       llm_cost_usd: 0,
       clarification_rate: Math.round((100 * (counts.needs_clarification ?? 0)) / n),

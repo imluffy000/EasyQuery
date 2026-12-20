@@ -183,6 +183,8 @@ export interface CostAssessment {
 }
 
 export interface ChatResponse {
+  planner?: string
+  timings?: { schema: number; planning: number; cost?: number }
   conversation_id: string
   query_id: string
   answer: string | null

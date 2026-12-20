@@ -94,13 +94,14 @@ describe('Cloudflare read-only analytics', () => {
     const hd = {
       host: 'hd.local',
       port: 5432,
-      user: 'reader.ref',
+      user: 'proxy',
       password: 'rnd',
       database: 'postgres',
     }
     const env = {
       SUPABASE: hd,
       SUPABASE_HOST: pooler,
+      SUPABASE_USER: 'reader.ref',
       SUPABASE_PASSWORD: 'right-password',
     } as unknown as Env
     const c = config(form)
@@ -109,7 +110,8 @@ describe('Cloudflare read-only analytics', () => {
       expect(route(env, c)).toEqual({
         host: 'hd.local',
         port: 5432,
-        username: 'reader.ref',
+        username: 'proxy',
+        database: 'postgres',
         password: 'rnd',
         ssl: false,
       })
@@ -124,6 +126,7 @@ describe('Cloudflare read-only analytics', () => {
     it('refuses any other Supabase login or a wrong password', () => {
       for (const patch of [
         { password: 'wrong-password' },
+        { port: 6543 },
         { password: 'right-passwor' },
         { username: 'postgres.ref' },
         { host: 'db.other.supabase.co' },

@@ -1,4 +1,5 @@
 import postgres from 'postgres'
+import { faithful, interpret } from './intent'
 import { bounded, instruction, model, plan, validName, type Column } from './templates'
 import { quota, type Account, type Env } from './auth'
 import type { ChatResponse, StreamEventName } from '../src/types/api'
@@ -75,19 +76,27 @@ export function route(env: Env, c: Config) {
   if (!isSupabase(c.host))
     return { host: c.host, port: c.port, username: c.username, password: c.password, ssl: true }
   const hd = env.SUPABASE
-  if (!hd || !env.SUPABASE_HOST || !env.SUPABASE_PASSWORD)
+  if (!hd || !env.SUPABASE_HOST || !env.SUPABASE_USER || !env.SUPABASE_PASSWORD)
     return deny('Supabase connections are not enabled on this deployment.')
   if (
     c.host !== env.SUPABASE_HOST ||
-    c.username !== hd.user ||
-    c.database !== hd.database ||
+    c.port !== 5432 ||
+    c.username !== env.SUPABASE_USER ||
+    c.database !== 'postgres' ||
     !sameText(c.password, env.SUPABASE_PASSWORD)
   )
     return deny(
       'This deployment only connects to its configured Supabase database. Check host, database, username and password.',
     )
   // Hyperdrive's local endpoint holds the verified TLS session to Supabase.
-  return { host: hd.host, port: hd.port, username: hd.user, password: hd.password, ssl: false }
+  return {
+    host: hd.host,
+    port: hd.port,
+    username: hd.user,
+    password: hd.password,
+    database: hd.database,
+    ssl: false,
+  }
 }
 /** A cause the user can act on, without echoing server text. */
 export function explain(e: unknown) {
@@ -114,7 +123,7 @@ async function connect<T>(
     port: target.port,
     username: target.username,
     password: target.password,
-    database: c.database,
+    database: target.database ?? c.database,
     ssl: target.ssl,
     max: 1,
     prepare: false,
@@ -127,10 +136,12 @@ async function connect<T>(
       await tx.unsafe("SET LOCAL statement_timeout = '" + c.timeout + "s'")
       await tx.unsafe('SET LOCAL search_path = pg_catalog')
       const [role] = await tx.unsafe(
-        "SELECT rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR has_database_privilege(current_database(),'CREATE') AS elevated FROM pg_roles WHERE rolname=current_user",
+        "SELECT current_user AS login, current_database() AS db, rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR has_database_privilege(current_database(),'CREATE') AS elevated FROM pg_roles WHERE rolname=current_user",
       )
       if (!role || role.elevated)
-        deny('Use a dedicated read-only account without administrative privileges.')
+        return deny('Use a dedicated read-only account without administrative privileges.')
+      if (isSupabase(c.host) && (role.login !== c.username.split('.')[0] || role.db !== c.database))
+        deny('The configured Supabase connection does not match the requested role or database.')
       return fn(tx)
     })) as T
   } catch (e) {
@@ -207,12 +218,17 @@ export async function ask(
   }
   signal.throwIfAborted()
   send('retrieving_schema')
+  const start = Date.now()
   const columns = await inspect(env, c)
+  const inspected = Date.now()
   const schema = columns
     .map((r) => r.schema_name + '.' + r.table_name + '.' + r.column_name + ':' + r.data_type)
     .join('\n')
   if (schema.length > 10000) deny('Choose a smaller schema for live AI queries.')
   const approval = data.approval as { raw: string; expires: number; mac: string } | undefined
+  const intent = question + ' ' + String(data.clarification_answer ?? '').slice(0, 250)
+  const direct =
+    data.glossary || data.clarification_answer ? undefined : interpret(question, columns)
   let raw: string
   if (approval) {
     if (
@@ -223,6 +239,10 @@ export async function ask(
     )
       deny('Approval expired. Ask again.')
     raw = approval.raw
+  } else if (direct !== undefined) {
+    send('understanding_question')
+    send('generating_sql')
+    raw = direct
   } else {
     signal.throwIfAborted()
     send('understanding_question')
@@ -256,11 +276,18 @@ export async function ask(
   signal.throwIfAborted()
   send('validating_sql')
   const p = plan(raw, columns, c.max)
-  if (!p) {
+  const planned = Date.now()
+  response.planner = approval
+    ? 'Approved plan'
+    : direct === undefined
+      ? 'Workers AI'
+      : 'Schema rules'
+  response.timings = { schema: inspected - start, planning: planned - inspected }
+  if (!p || !faithful(intent, p)) {
     response.awaiting_clarification = true
     response.clarification = {
       question:
-        'Which single table, measure and optional group should I use? Try a count, sum or average.',
+        'I could not verify the full request against one visible table. Please restate the measure, filters and grouping using the available columns.',
       dimension: 'query',
       options: [],
       allow_free_text: true,
@@ -270,13 +297,14 @@ export async function ask(
   }
   response.generated_sql = p.sql
   response.tables_used = [p.table]
-  if (p.args.length) response.warnings.push('Bound filter value: ' + p.args[0])
+  p.args.forEach((value, i) => response.warnings.push('Bound filter $' + (i + 1) + ': ' + value))
   send('checking_cost')
   const estimate = await connect(env, c, async (tx) => {
     const [row] = await tx.unsafe('EXPLAIN (FORMAT JSON) ' + p.sql, p.args)
     return row?.['QUERY PLAN']?.[0]?.Plan
   }).catch(() => null)
   const cost = estimate?.['Total Cost']
+  response.timings.cost = Date.now() - planned
   const known = typeof cost === 'number' && Number.isFinite(cost)
   const expensive = !known || cost > 10000
   response.cost = {
@@ -325,13 +353,27 @@ export async function ask(
   })
   response.executed_sql = p.sql
   const title =
-    p.op + ' ' + (p.column ?? 'rows') + ' in ' + p.table + (p.group ? ' by ' + p.group : '')
+    p.op +
+    ' ' +
+    (p.column ?? 'rows') +
+    ' in ' +
+    p.table +
+    (p.group ? ' by ' + p.group : '') +
+    (p.filters.length
+      ? ' where ' +
+        p.filters
+          .map((w: { column: string; test: string; value: unknown }) =>
+            [w.column, w.test, w.value].join(' '),
+          )
+          .join(' and ')
+      : '')
   response.answer =
     title +
     ' · ' +
     (p.group || p.op === 'list'
       ? response.result.row_count + ' rows'
-      : String(response.result.rows[0]?.value ?? 'No matching values'))
+      : String(response.result.rows[0]?.value ?? 'No matching values') +
+        (p.op === 'percentage' && response.result.rows[0]?.value != null ? '%' : ''))
   response.visualization = {
     type: p.group ? 'bar' : p.op === 'list' ? 'table' : 'kpi',
     x: p.group ? 'category' : null,

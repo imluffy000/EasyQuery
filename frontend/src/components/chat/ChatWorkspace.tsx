@@ -227,7 +227,7 @@ export function ChatWorkspace({ canOverrideCost }: { canOverrideCost: boolean })
                   Ask a question about your data
                 </StaggerItem>
                 <StaggerItem as="p" index={1} className="mt-1 text-xs text-muted">
-                  {import.meta.env.VITE_CLOUDFLARE==='1'?'Workers AI receives your question and visible schema names and types. Ask for a count, sum, average, minimum, maximum, distinct count or list from one table. You can group and filter by one column. History stays in this tab.':'Questions are translated to read-only SQL, validated, and explained.'}
+                  {import.meta.env.VITE_CLOUDFLARE==='1'?'Ask about one table. Try grouped totals, rankings, medians or counts within a range. Questions that need interpretation go to Workers AI with visible schema names and types. History stays in this tab.':'Questions are translated to read-only SQL, validated, and explained.'}
                 </StaggerItem>
                 <ul className="mt-4 space-y-1.5">
                   {EXAMPLES.map((example, i) => (
@@ -399,7 +399,7 @@ function TurnView({
                 {response.result && (
                   <StaggerItem index={0} className="mb-3">
                     <SuccessState
-                      message="Query executed successfully."
+                      message={response.planner ? 'SQL executed · ' + response.planner : 'Query executed successfully.'}
                       details={`${formatNumber(response.result.row_count)} rows in ${formatDuration(response.result.duration_ms)}.`}
                     />
                   </StaggerItem>

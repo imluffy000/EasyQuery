@@ -13,10 +13,10 @@
     "DAILY_AI_LIMIT": "90",
     // The one Supabase pooler host users may enter; it is reached via the
     // SUPABASE Hyperdrive binding below, never directly (see release.md).
-    "SUPABASE_HOST": "aws-1-eu-west-1.pooler.supabase.com"
+    "SUPABASE_HOST": "aws-1-eu-west-1.pooler.supabase.com",
+    "SUPABASE_USER": "eq_test_mxw1kzw5.axwtiozvkuhrqkngkhwa"
   },
-  // Uncomment with the id from `wrangler hyperdrive create` (release.md).
-  // "hyperdrive": [{ "binding": "SUPABASE", "id": "<hyperdrive-config-id>" }],
+  "hyperdrive": [{ "binding": "SUPABASE", "id": "42359517bd304d909e68e1d7eda69e84" }],
   "d1_databases": [
     {
       "binding": "DB",
@@ -26,6 +26,7 @@
   ],
   "env": {
     "preview": {
+      "hyperdrive": [],
       "ai": {
         "binding": "AI"
       },

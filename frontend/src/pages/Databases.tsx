@@ -191,7 +191,7 @@ export function DatabasesPage() {
             <p className="micro">Connections</p>
             <h1 className="mt-0.5 text-lg font-medium text-fg">Databases</h1>
             <p className="mt-0.5 text-xs text-muted">
-              {cloud?'Use a dedicated SELECT-only PostgreSQL role on Neon, Supabase or Render. Credentials pass through the Worker over TLS and stay in tab memory only. Reloading disconnects.':'Connections are stored with encrypted credentials and queried read-only.'}
+              {cloud?'Use a SELECT-only role. Supabase requires a preconfigured Cloudflare connection. Reloading clears this tab’s session.':'Connections are stored with encrypted credentials and queried read-only.'}
             </p>
           </div>
           <Button variant="primary" className="group" onClick={() => setWizardOpen(true)}>
@@ -751,7 +751,7 @@ function ConnectionWizard({
                     value={form.password}
                     onChange={(e) => set('password', e.target.value)}
                     error={fieldError('password')}
-                    hint={fieldError('password') ? undefined : cloud?'Never saved. Use a dedicated SELECT-only role.':'Encrypted before it is stored.'}
+                    hint={fieldError('password') ? undefined : cloud?'Use a SELECT-only role. Supabase requires a login configured in Cloudflare.':'Encrypted before it is stored.'}
                   />
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -892,7 +892,7 @@ function ConnectionWizard({
                 {!syncResult ? (
                   <>
                     <p className="text-xs text-muted">
-                      The schema is read once and cached, so questions do not pay for introspection.
+                      {cloud ? 'Each query checks the visible schema and read-only permissions.' : 'The schema is read once and cached, so questions do not pay for introspection.'}
                     </p>
                     {/* Saved is not a label here: on success the button gives way
                         to the confirmation below, which names what was imported. */}
